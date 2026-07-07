@@ -1,0 +1,43 @@
+replicaCount: 1
+
+image:
+  pullPolicy: IfNotPresent
+
+gateway:
+  image:
+    repository: gateway-service
+    tag: 0.1.0
+  service:
+    type: ClusterIP
+    port: 8000
+
+inventory:
+  image:
+    repository: inventory-service
+    tag: 0.1.0
+  service:
+    type: ClusterIP
+    port: 8000
+
+payment:
+  image:
+    repository: payment-service
+    tag: 0.1.0
+  service:
+    type: ClusterIP
+    port: 8000
+
+projectOne:
+  image:
+    repository: project-one
+    tag: 0.1.0
+  service:
+    type: ClusterIP
+    port: 8000
+  env:
+    APP_LOG_FORMAT: json
+    TENANT_ID: default
+    REPO_ID: ""
+    BUILD_ID: ""
+    SERVICE_NAME: project-one
+    DEPLOYMENT_NAME: project-one

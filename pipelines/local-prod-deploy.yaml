@@ -1,0 +1,77 @@
+name: Local prod deploy
+checkout: true
+
+parameters:
+  - name: artifact_version
+    type: string
+    default: "0.1.0"
+
+variables:
+  - group: namespace
+
+stages:
+  - stage: prepare
+    displayName: Prepare release metadata
+    jobs:
+      - job: setup
+        displayName: Validate inputs
+        pool: default
+        tasks:
+          - type: bash
+            displayName: Version stamp
+            script: |
+              set -euo pipefail
+              echo "Building version ${{ parameters.artifact_version }}"
+
+  - stage: build
+    displayName: Build docker images
+    dependsOn: prepare
+    jobs:
+      - job: build-images
+        displayName: Build all services
+        pool: linux-builders
+        tasks:
+          - type: bash
+            displayName: Build service images
+            script: |
+              set -euo pipefail
+              VERSION="${{ parameters.artifact_version }}"
+
+              docker build -f gateway_service/Dockerfile -t gateway-service:${VERSION} .
+              docker build -f inventory_service/Dockerfile -t inventory-service:${VERSION} .
+              docker build -f payment_service/Dockerfile -t payment-service:${VERSION} .
+              docker build -f project_one/Dockerfile -t project-one:${VERSION} project_one
+
+  - stage: deploy
+    displayName: Deploy to local cluster
+    dependsOn: build
+    jobs:
+      - job: deploy-local-prod
+        displayName: Helm deploy
+        pool: default
+        tasks:
+          - type: bash
+            displayName: Apply Helm release
+            script: |
+              set -euo pipefail
+              VERSION="${{ parameters.artifact_version }}"
+              NS="${{ variables.namespace }}"
+
+              # Minikube runs its own container runtime, so make images available there.
+              minikube image load gateway-service:${VERSION}
+              minikube image load inventory-service:${VERSION}
+              minikube image load payment-service:${VERSION}
+              minikube image load project-one:${VERSION}
+
+              helm upgrade --install uniops-benchmark ./helm/uniops-benchmark \
+                --namespace "${NS}" \
+                --set image.pullPolicy=IfNotPresent \
+                --set gateway.image.repository=gateway-service \
+                --set gateway.image.tag="${VERSION}" \
+                --set inventory.image.repository=inventory-service \
+                --set inventory.image.tag="${VERSION}" \
+                --set payment.image.repository=payment-service \
+                --set payment.image.tag="${VERSION}" \
+                --set projectOne.image.repository=project-one \
+                --set projectOne.image.tag="${VERSION}" \
+                --wait --timeout 5m
